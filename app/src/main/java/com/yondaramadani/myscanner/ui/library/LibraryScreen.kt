@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +57,7 @@ fun LibraryScreen(
     documents: List<ScanDocument>,
     repository: ScanRepository,
     onScan: () -> Unit,
+    onImport: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
     Scaffold(
@@ -64,7 +67,13 @@ fun LibraryScreen(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
+                actions = {
+                    IconButton(onClick = onImport) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.import_photo))
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -74,7 +83,7 @@ fun LibraryScreen(
         },
     ) { padding ->
         if (documents.isEmpty()) {
-            EmptyLibrary(Modifier.padding(padding), onScan)
+            EmptyLibrary(Modifier.padding(padding), onScan, onImport)
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -93,7 +102,7 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun EmptyLibrary(modifier: Modifier, onScan: () -> Unit) {
+private fun EmptyLibrary(modifier: Modifier, onScan: () -> Unit, onImport: () -> Unit) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -122,6 +131,10 @@ private fun EmptyLibrary(modifier: Modifier, onScan: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Button(onClick = onScan) {
             Text(stringResource(R.string.scan_action))
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = onImport) {
+            Text(stringResource(R.string.import_photo))
         }
     }
 }

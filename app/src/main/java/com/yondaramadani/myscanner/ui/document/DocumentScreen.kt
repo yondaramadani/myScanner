@@ -64,7 +64,7 @@ fun DocumentScreen(
     onRename: (String) -> Unit,
     onAddPage: () -> Unit,
     onSharePdf: () -> Unit,
-    onShareImage: () -> Unit,
+    onShareImage: (Int) -> Unit,
     onDeleteDocument: () -> Unit,
     onDeletePage: (Int) -> Unit,
     onMovePage: (Int, Int) -> Unit,
@@ -166,13 +166,17 @@ fun DocumentScreen(
                     Text(stringResource(R.string.share_pdf))
                 }
                 Button(
-                    onClick = onShareImage,
+                    onClick = { onShareImage(pagerState.currentPage) },
                     enabled = !sharing,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null)
                     Spacer(Modifier.padding(4.dp))
-                    Text(stringResource(R.string.share_image))
+                    Text(
+                        stringResource(
+                            if (document.pageCount > 1) R.string.share_this_page else R.string.share_image,
+                        ),
+                    )
                 }
                 OutlinedButton(onClick = onAddPage, modifier = Modifier.fillMaxWidth(), enabled = !sharing) {
                     Text(stringResource(R.string.add_page))

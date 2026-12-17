@@ -72,6 +72,25 @@ object ScanEnhancer {
                 }
                 output.setPixels(out, 0, w, 0, 0, w, h)
             }
+            ScanMode.FAINT -> {
+                // Softer cleanup for faint thermal receipts: lift the paper,
+                // keep light strokes, and avoid crushing them to black and white.
+                val soft = gentleStretch(flatLum)
+                val lifted = IntArray(soft.size) { i ->
+                    val v = soft[i]
+                    if (v > 168) {
+                        (v + (255 - v) * 0.55f).roundToInt().coerceIn(0, 255)
+                    } else {
+                        (v * 0.92f).roundToInt().coerceIn(0, 255)
+                    }
+                }
+                val sharp = unsharp(lifted, w, h, 0.18f)
+                val out = IntArray(sharp.size) { i ->
+                    val v = sharp[i]
+                    (0xff shl 24) or (v shl 16) or (v shl 8) or v
+                }
+                output.setPixels(out, 0, w, 0, 0, w, h)
+            }
         }
         return output
     }
@@ -153,6 +172,37 @@ object ScanEnhancer {
             r[i] = (r[i] * scaleR).roundToInt().coerceIn(0, 255)
             g[i] = (g[i] * scaleG).roundToInt().coerceIn(0, 255)
             b[i] = (b[i] * scaleB).roundToInt().coerceIn(0, 255)
+        }
+    }
+
+    private fun gentleStretch(channel: IntArray): IntArray {
+        val hist = IntArray(256)
+        for (v in channel) hist[v.coerceIn(0, 255)]++
+        val total = channel.size
+        val lowTarget = (total * 0.04f).toInt()
+        val highTarget = (total * 0.96f).toInt()
+        var seen = 0
+        var low = 0
+        var high = 255
+        for (i in 0..255) {
+            seen += hist[i]
+            if (seen >= lowTarget) {
+                low = i
+                break
+            }
+        }
+        seen = 0
+        for (i in 0..255) {
+            seen += hist[i]
+            if (seen >= highTarget) {
+                high = i
+                break
+            }
+        }
+        if (high - low < 18) return channel.copyOf()
+        val scale = 235f / (high - low).toFloat()
+        return IntArray(channel.size) { i ->
+            (12 + (channel[i] - low) * scale).roundToInt().coerceIn(0, 255)
         }
     }
 

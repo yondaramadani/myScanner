@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
-import com.yondaramadani.myscanner.R
 import com.yondaramadani.myscanner.data.ScanDocument
 import com.yondaramadani.myscanner.data.ScanRepository
 import java.io.File
@@ -27,36 +26,30 @@ object ShareHelper {
         }
     }
 
-    fun prepareImages(context: Context, repository: ScanRepository, document: ScanDocument): Intent {
-        val exportDir = File(context.cacheDir, "exports/${document.id}").apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        val uris = ArrayList<Uri>()
-        document.pageFiles.indices.forEach { index ->
-            val source = repository.pageFile(document, index)
-            val copy = File(exportDir, "${safeFileName(document.title)}_${index + 1}.jpg")
-            source.copyTo(copy, overwrite = true)
-            uris.add(uriFor(context, copy))
-        }
-        val intent = if (uris.size == 1) {
-            Intent(Intent.ACTION_SEND).apply {
-                type = "image/jpeg"
-                putExtra(Intent.EXTRA_STREAM, uris.first())
-                clipData = ClipData.newUri(context.contentResolver, document.title, uris.first())
-            }
+    fun prepareImage(
+        context: Context,
+        repository: ScanRepository,
+        document: ScanDocument,
+        pageIndex: Int,
+    ): Intent {
+        val index = pageIndex.coerceIn(0, document.pageCount - 1)
+        val exportDir = File(context.cacheDir, "exports/${document.id}").apply { mkdirs() }
+        val source = repository.pageFile(document, index)
+        val copy = File(exportDir, "${safeFileName(document.title)}_${index + 1}.jpg")
+        source.copyTo(copy, overwrite = true)
+        val uri = uriFor(context, copy)
+        val subject = if (document.pageCount > 1) {
+            "${document.title} (${index + 1})"
         } else {
-            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                type = "image/jpeg"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                clipData = ClipData.newUri(context.contentResolver, document.title, uris.first()).also { clip ->
-                    uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-                }
-            }
+            document.title
         }
-        intent.putExtra(Intent.EXTRA_SUBJECT, document.title)
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return intent
+        return Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            clipData = ClipData.newUri(context.contentResolver, subject, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
 
     fun openShareSheet(context: Context, intent: Intent, chooserTitle: String) {

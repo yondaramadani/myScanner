@@ -37,6 +37,13 @@ object BitmapIO {
         }
     }
 
+    fun rotate(source: Bitmap, degrees: Int): Bitmap {
+        val normalized = ((degrees % 360) + 360) % 360
+        if (normalized == 0) return source
+        val matrix = Matrix().apply { postRotate(normalized.toFloat()) }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+    }
+
     fun scaleDown(source: Bitmap, maxSide: Int): Bitmap {
         val longest = max(source.width, source.height)
         if (longest <= maxSide) return source

@@ -2,6 +2,7 @@ package com.yondaramadani.myscanner.ui.session
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yondaramadani.myscanner.data.ScanRepository
@@ -31,6 +32,7 @@ data class ScanSessionState(
     val mode: ScanMode = ScanMode.COLOR,
     val pageFiles: List<String> = emptyList(),
     val appendToDocumentId: String? = null,
+    val title: String = "",
     val error: String? = null,
 )
 
@@ -44,7 +46,7 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
         clearBitmaps()
         sessionDir.deleteRecursively()
         sessionDir.mkdirs()
-        _state.value = ScanSessionState()
+        _state.value = ScanSessionState(title = repository.defaultTitle())
     }
 
     fun beginAppend(documentId: String) {
@@ -55,28 +57,24 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun onPhotoCaptured(path: String) {
+        processImage(path)
+    }
+
+    fun onPhotoImported(uri: Uri) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true, status = "detecting", error = null) }
             try {
-                val result = withContext(Dispatchers.Default) {
-                    val bitmap = BitmapIO.decode(path, 2200)
-                    val quad = DocumentDetector.detect(bitmap)
-                    bitmap to quad
+                val path = withContext(Dispatchers.IO) {
+                    val dest = File(getApplication<Application>().cacheDir, "import_${System.currentTimeMillis()}.jpg")
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Foto tidak dapat dibuka")
+                    dest.absolutePath
                 }
-                clearCaptureBitmaps()
-                _state.update {
-                    it.copy(
-                        busy = false,
-                        status = null,
-                        rawBitmap = result.first,
-                        quad = result.second,
-                        warpedBitmap = null,
-                        previewBitmap = null,
-                    )
-                }
+                processImage(path)
             } catch (error: Exception) {
                 _state.update {
-                    it.copy(busy = false, status = null, error = error.message ?: "Foto gagal diproses")
+                    it.copy(busy = false, status = null, error = error.message ?: "Impor foto gagal")
                 }
             }
         }
@@ -84,6 +82,32 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateQuad(quad: Quad) {
         _state.update { it.copy(quad = quad) }
+    }
+
+    fun updateTitle(title: String) {
+        _state.update { it.copy(title = title) }
+    }
+
+    fun rotateCapture() {
+        val bitmap = _state.value.rawBitmap ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, status = "detecting", error = null) }
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val rotated = BitmapIO.rotate(bitmap, 90)
+                    val quad = DocumentDetector.detect(rotated)
+                    rotated to quad
+                }
+                if (result.first !== bitmap) bitmap.recycle()
+                _state.update {
+                    it.copy(busy = false, status = null, rawBitmap = result.first, quad = result.second)
+                }
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(busy = false, status = null, error = error.message ?: "Putar gagal")
+                }
+            }
+        }
     }
 
     fun confirmCrop() {
@@ -112,6 +136,27 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
             } catch (error: Exception) {
                 _state.update {
                     it.copy(busy = false, status = null, error = error.message ?: "Koreksi gagal")
+                }
+            }
+        }
+    }
+
+    fun rotateResult() {
+        val warped = _state.value.warpedBitmap ?: return
+        val mode = _state.value.mode
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, status = "processing", error = null) }
+            try {
+                val rotated = withContext(Dispatchers.Default) { BitmapIO.rotate(warped, 90) }
+                val preview = withContext(Dispatchers.Default) { ScanEnhancer.enhance(rotated, mode) }
+                if (rotated !== warped) warped.recycle()
+                _state.value.previewBitmap?.recycle()
+                _state.update {
+                    it.copy(busy = false, status = null, warpedBitmap = rotated, previewBitmap = preview)
+                }
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(busy = false, status = null, error = error.message ?: "Putar gagal")
                 }
             }
         }
@@ -167,7 +212,21 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    suspend fun finishSession(title: String?): String? {
+    fun deleteSessionPage(index: Int) {
+        val pages = _state.value.pageFiles
+        if (index !in pages.indices) return
+        File(pages[index]).delete()
+        _state.update { it.copy(pageFiles = pages.filterIndexed { i, _ -> i != index }) }
+    }
+
+    fun discardCurrentCapture() {
+        clearCaptureBitmaps()
+        _state.update {
+            it.copy(rawBitmap = null, quad = null, warpedBitmap = null, previewBitmap = null, busy = false)
+        }
+    }
+
+    suspend fun finishSession(): String? {
         val pages = _state.value.pageFiles.map { File(it) }.filter { it.isFile }
         if (pages.isEmpty()) return null
         _state.update { it.copy(busy = true, status = "processing") }
@@ -177,7 +236,8 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
                 if (appendId != null) {
                     repository.appendPages(appendId, pages)?.id
                 } else {
-                    repository.createDocument(title ?: repository.defaultTitle(), pages).id
+                    val title = _state.value.title.ifBlank { repository.defaultTitle() }
+                    repository.createDocument(title, pages).id
                 }
             }
             discardSession()
@@ -196,7 +256,35 @@ class ScanSessionViewModel(application: Application) : AndroidViewModel(applicat
         _state.value = ScanSessionState()
     }
 
-    fun repository(): ScanRepository = repository
+    fun defaultTitle(): String = repository.defaultTitle()
+
+    private fun processImage(path: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, status = "detecting", error = null) }
+            try {
+                val result = withContext(Dispatchers.Default) {
+                    val bitmap = BitmapIO.decode(path, 2200)
+                    val quad = DocumentDetector.detect(bitmap)
+                    bitmap to quad
+                }
+                clearCaptureBitmaps()
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        status = null,
+                        rawBitmap = result.first,
+                        quad = result.second,
+                        warpedBitmap = null,
+                        previewBitmap = null,
+                    )
+                }
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(busy = false, status = null, error = error.message ?: "Foto gagal diproses")
+                }
+            }
+        }
+    }
 
     private fun clearCaptureBitmaps() {
         _state.value.rawBitmap?.recycle()

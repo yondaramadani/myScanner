@@ -3,6 +3,7 @@ package com.yondaramadani.myscanner.ui.enhance
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,8 +48,10 @@ fun EnhanceScreen(
     busy: Boolean,
     onMode: (ScanMode) -> Unit,
     onBack: () -> Unit,
+    onRotate: () -> Unit,
+    onRetake: () -> Unit,
     onAddPage: () -> Unit,
-    onSave: () -> Unit,
+    onReview: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -55,6 +60,11 @@ fun EnhanceScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRotate, enabled = !busy && preview != null) {
+                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = stringResource(R.string.rotate))
                     }
                 },
             )
@@ -98,6 +108,7 @@ fun EnhanceScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -110,6 +121,9 @@ fun EnhanceScreen(
                 ModeChip(stringResource(R.string.mode_bw), mode == ScanMode.BLACK_WHITE, !busy) {
                     onMode(ScanMode.BLACK_WHITE)
                 }
+                ModeChip(stringResource(R.string.mode_faint), mode == ScanMode.FAINT, !busy) {
+                    onMode(ScanMode.FAINT)
+                }
             }
             if (pageCount > 0) {
                 Text(
@@ -117,6 +131,27 @@ fun EnhanceScreen(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onRetake,
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.retake))
+                }
+                OutlinedButton(
+                    onClick = onRotate,
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy && preview != null,
+                ) {
+                    Text(stringResource(R.string.rotate))
+                }
             }
             Row(
                 Modifier
@@ -132,11 +167,11 @@ fun EnhanceScreen(
                     Text(stringResource(R.string.add_page))
                 }
                 Button(
-                    onClick = onSave,
+                    onClick = onReview,
                     modifier = Modifier.weight(1f),
                     enabled = !busy && preview != null,
                 ) {
-                    Text(stringResource(R.string.save_document))
+                    Text(stringResource(R.string.review_pages))
                 }
             }
         }
