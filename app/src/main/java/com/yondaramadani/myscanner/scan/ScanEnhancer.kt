@@ -72,6 +72,19 @@ object ScanEnhancer {
                 }
                 output.setPixels(out, 0, w, 0, 0, w, h)
             }
+            ScanMode.WHITEBOARD -> {
+                neutralizePaper(flatR, flatG, flatB, flatLum)
+                val boostedR = whiteboardChannel(flatR)
+                val boostedG = whiteboardChannel(flatG)
+                val boostedB = whiteboardChannel(flatB)
+                val sharpR = unsharp(boostedR, w, h, 0.42f)
+                val sharpG = unsharp(boostedG, w, h, 0.42f)
+                val sharpB = unsharp(boostedB, w, h, 0.42f)
+                val out = IntArray(sharpR.size) { i ->
+                    (0xff shl 24) or (sharpR[i] shl 16) or (sharpG[i] shl 8) or sharpB[i]
+                }
+                output.setPixels(out, 0, w, 0, 0, w, h)
+            }
             ScanMode.FAINT -> {
                 // Softer cleanup for faint thermal receipts: lift the paper,
                 // keep light strokes, and avoid crushing them to black and white.
@@ -172,6 +185,18 @@ object ScanEnhancer {
             r[i] = (r[i] * scaleR).roundToInt().coerceIn(0, 255)
             g[i] = (g[i] * scaleG).roundToInt().coerceIn(0, 255)
             b[i] = (b[i] * scaleB).roundToInt().coerceIn(0, 255)
+        }
+    }
+
+    private fun whiteboardChannel(channel: IntArray): IntArray {
+        val stretched = contrastStretch(channel)
+        return IntArray(stretched.size) { i ->
+            val v = stretched[i]
+            if (v > 150) {
+                (v + (255 - v) * 0.72f).roundToInt().coerceIn(0, 255)
+            } else {
+                (v * 0.78f).roundToInt().coerceIn(0, 255)
+            }
         }
     }
 

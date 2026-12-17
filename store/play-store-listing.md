@@ -28,9 +28,15 @@ Yang dapat dilakukan:
 - Mengulang foto atau menghapus halaman yang gagal
 - Menyusun dokumen multihalaman dan meninjau sebelum menyimpan
 - Mengimpor foto yang sudah ada di ponsel
-- Menyimpan pindaian di perangkat, memberi nama, dan membuka daftar pindaian
-- Membagikan PDF melalui lembar berbagi Android
+- Menyimpan pindaian di perangkat, memberi nama, tag, dan membuka daftar pindaian
+- Mengambil foto otomatis saat halaman diam, atau memakai tombol rana
+- Membersihkan bayangan, jari, dan noda, serta meluruskan kertas melengkung
+- Memakai mode buku, kartu identitas, papan tulis, atau beberapa struk
+- Membaca teks di ponsel, menyalinnya, dan melihat pedagang, tanggal, serta total struk jika terbaca
+- Menambah coretan atau tanda tangan, dan mengunci PDF dengan kata sandi
+- Membagikan PDF melalui lembar berbagi Android, termasuk ukuran A4 dan kompresi berkas besar
 - Membagikan gambar JPEG; jika dokumen punya lebih dari satu halaman, bagikan per halaman
+- Menyusun beberapa struk kecil di satu halaman PDF
 
 Pindaian diproses dan disimpan di ponsel. Kamera dipakai hanya untuk memotret dokumen. Impor foto memakai pemilih foto sistem.
 
