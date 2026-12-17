@@ -60,4 +60,15 @@
     <string name="back">Kembali</string>
     <string name="preparing_share">Menyiapkan berkas…</string>
     <string name="no_pages_left">Tidak ada halaman tersisa. Ambil foto lagi.</string>
+    <string name="status_free">Gratis</string>
+    <string name="status_premium">Premium</string>
+    <string name="premium_title">Premium</string>
+    <string name="open_premium">Status premium</string>
+    <string name="coupon_label">Kode kupon</string>
+    <string name="coupon_hint">Tempel kode kupon dari pemilik aplikasi</string>
+    <string name="unlock_premium">Buka premium</string>
+    <string name="coupon_invalid">Kode kupon tidak valid. Aplikasi tetap dalam mode gratis.</string>
+    <string name="coupon_success">Premium aktif di perangkat ini.</string>
+    <string name="free_status_body">Mode gratis. Pindai, simpan, dan bagikan PDF atau gambar tanpa kupon.</string>
+    <string name="premium_active_body">Status premium tersimpan di ponsel ini. Pindai, simpan, dan bagikan PDF atau gambar tetap gratis untuk semua pengguna.</string>
 </resources>

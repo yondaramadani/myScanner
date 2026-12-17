@@ -17,3 +17,5 @@ bin/
 gen/
 out/
 .kotlin/
+tools/coupon/owner-private.pem
+tools/coupon/*.pem

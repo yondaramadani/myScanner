@@ -29,11 +29,15 @@ import com.yondaramadani.myscanner.R
 import com.yondaramadani.myscanner.data.ScanDocument
 import com.yondaramadani.myscanner.data.ScanRepository
 import com.yondaramadani.myscanner.export.ShareHelper
+import com.yondaramadani.myscanner.premium.CouponKeys
+import com.yondaramadani.myscanner.premium.CouponVerifier
+import com.yondaramadani.myscanner.premium.PremiumStore
 import com.yondaramadani.myscanner.ui.camera.CameraScreen
 import com.yondaramadani.myscanner.ui.crop.CropScreen
 import com.yondaramadani.myscanner.ui.document.DocumentScreen
 import com.yondaramadani.myscanner.ui.enhance.EnhanceScreen
 import com.yondaramadani.myscanner.ui.library.LibraryScreen
+import com.yondaramadani.myscanner.ui.premium.PremiumScreen
 import com.yondaramadani.myscanner.ui.review.ReviewScreen
 import com.yondaramadani.myscanner.ui.session.ScanSessionViewModel
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +51,7 @@ private object Routes {
     const val Enhance = "enhance"
     const val Review = "review"
     const val Document = "document/{id}"
+    const val Premium = "premium"
     fun document(id: String) = "document/$id"
 }
 
@@ -55,6 +60,11 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val repository = remember { ScanRepository(context) }
+    val premiumStore = remember { PremiumStore(context) }
+    val couponPublicKey = remember { CouponKeys.loadBundledPublicKey(context) }
+    var isPremium by remember { mutableStateOf(premiumStore.isPremium()) }
+    var couponError by remember { mutableStateOf<String?>(null) }
+    var couponSuccess by remember { mutableStateOf<String?>(null) }
     val sessionState by session.state.collectAsStateWithLifecycle()
     var libraryTick by remember { mutableIntStateOf(0) }
     var documents by remember { mutableStateOf(emptyList<ScanDocument>()) }
@@ -96,6 +106,7 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
             LibraryScreen(
                 documents = documents,
                 repository = repository,
+                isPremium = isPremium,
                 onScan = {
                     session.beginNewScan()
                     navController.navigate(Routes.Camera)
@@ -105,6 +116,30 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     launchImport()
                 },
                 onOpen = { id -> navController.navigate(Routes.document(id)) },
+                onOpenPremium = {
+                    couponError = null
+                    couponSuccess = null
+                    navController.navigate(Routes.Premium)
+                },
+            )
+        }
+        composable(Routes.Premium) {
+            PremiumScreen(
+                isPremium = isPremium,
+                errorMessage = couponError,
+                successMessage = couponSuccess,
+                onBack = { navController.popBackStack() },
+                onSubmit = { coupon ->
+                    if (CouponVerifier.isValid(coupon, couponPublicKey)) {
+                        premiumStore.unlock()
+                        isPremium = true
+                        couponError = null
+                        couponSuccess = context.getString(R.string.coupon_success)
+                    } else {
+                        couponError = context.getString(R.string.coupon_invalid)
+                        couponSuccess = null
+                    }
+                },
             )
         }
         composable(Routes.Camera) {
