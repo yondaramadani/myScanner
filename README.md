@@ -120,7 +120,7 @@ Salin `keystore.properties.example` menjadi `keystore.properties` di akar reposi
 storeFile=upload-keystore.jks
 storePassword=kata-sandi-keystore
 keyAlias=upload
-keyPassword=kata-sandi-kunci
+keyPassword=kata-sandi-keystore
 ```
 
 `storeFile` boleh berupa jalur absolut, atau jalur relatif terhadap akar repositori. Sebagai ganti berkas itu, atau untuk nilai yang masih kosong, Gradle membaca:
