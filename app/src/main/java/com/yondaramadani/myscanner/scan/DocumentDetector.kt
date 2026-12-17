@@ -14,6 +14,10 @@ object DocumentDetector {
     }
 
     fun detectOrNull(source: Bitmap): Quad? {
+        return detectAll(source, maxPages = 1).firstOrNull()
+    }
+
+    fun detectAll(source: Bitmap, maxPages: Int = 6): List<Quad> {
         val longest = max(source.width, source.height).coerceAtLeast(1)
         val scale = if (longest > DETECT_MAX_SIDE) DETECT_MAX_SIDE.toFloat() / longest else 1f
         val w = max(32, (source.width * scale).roundToInt())
@@ -27,18 +31,29 @@ object DocumentDetector {
         if (small !== source) small.recycle()
 
         val blurred = boxBlur(gray, w, h, 2)
+        val multi = detectPaperQuads(blurred, w, h)
+            .filter { it.isUsable(w, h, minRatio = 0.025f, minSideFraction = 0.06f) && it.area() / (w * h).toFloat() in 0.025f..0.72f }
+            .sortedByDescending { score(it, w, h) }
         val edgeQuad = detectFromClosedEdges(blurred, w, h)
         val paperQuad = detectFromPaper(blurred, w, h)
-        val chosen = listOfNotNull(edgeQuad, paperQuad)
+        val singles = listOfNotNull(edgeQuad, paperQuad)
             .filter { it.isUsable(w, h) }
-            .maxByOrNull { score(it, w, h) }
-            ?: return null
+            .sortedByDescending { score(it, w, h) }
+
+        val chosen = if (maxPages > 1 && multi.size >= 2) {
+            suppressOverlaps(multi).take(maxPages)
+        } else {
+            listOfNotNull(singles.firstOrNull() ?: multi.firstOrNull())
+        }
+        if (chosen.isEmpty()) return emptyList()
 
         val sx = source.width.toFloat() / w.toFloat()
         val sy = source.height.toFloat() / h.toFloat()
-        return chosen.scaled(sx, sy)
-            .clamped(source.width.toFloat(), source.height.toFloat())
-            .ordered()
+        return chosen.map { quad ->
+            quad.scaled(sx, sy)
+                .clamped(source.width.toFloat(), source.height.toFloat())
+                .ordered()
+        }.sortedWith(compareBy<Quad> { it.tl.y + it.bl.y }.thenBy { it.tl.x + it.bl.x })
     }
 
     private fun detectFromClosedEdges(gray: IntArray, w: Int, h: Int): Quad? {
@@ -54,6 +69,10 @@ object DocumentDetector {
     }
 
     private fun detectFromPaper(gray: IntArray, w: Int, h: Int): Quad? {
+        return detectPaperQuads(gray, w, h).maxByOrNull { it.area() }
+    }
+
+    private fun detectPaperQuads(gray: IntArray, w: Int, h: Int): List<Quad> {
         val threshold = otsu(gray)
         var bright = BooleanArray(w * h) { gray[it] >= threshold }
         val brightCount = bright.count { it }
@@ -61,9 +80,36 @@ object DocumentDetector {
             bright = BooleanArray(w * h) { gray[it] < threshold }
         }
         val closed = erode(dilate(bright, w, h, 2), w, h, 1)
-        val component = largestComponent(closed, w, h) ?: return null
-        if (component.second < w * h * 0.08f) return null
-        return quadFromMask(component.first, w, h)
+        return allComponents(closed, w, h)
+            .filter { it.second >= w * h * 0.03f }
+            .mapNotNull { quadFromMask(it.first, w, h) }
+    }
+
+    private fun suppressOverlaps(quads: List<Quad>): List<Quad> {
+        val kept = ArrayList<Quad>()
+        for (quad in quads) {
+            val overlap = kept.any { other -> boxesOverlap(quad, other) > 0.35f }
+            if (!overlap) kept.add(quad)
+        }
+        return kept
+    }
+
+    private fun boxesOverlap(a: Quad, b: Quad): Float {
+        val aLeft = min(a.tl.x, a.bl.x)
+        val aRight = max(a.tr.x, a.br.x)
+        val aTop = min(a.tl.y, a.tr.y)
+        val aBottom = max(a.bl.y, a.br.y)
+        val bLeft = min(b.tl.x, b.bl.x)
+        val bRight = max(b.tr.x, b.br.x)
+        val bTop = min(b.tl.y, b.tr.y)
+        val bBottom = max(b.bl.y, b.br.y)
+        val left = max(aLeft, bLeft)
+        val right = min(aRight, bRight)
+        val top = max(aTop, bTop)
+        val bottom = min(aBottom, bBottom)
+        val inter = max(0f, right - left) * max(0f, bottom - top)
+        val union = a.area() + b.area() - inter
+        return if (union <= 0f) 0f else inter / union
     }
 
     private fun quadFromMask(mask: BooleanArray, w: Int, h: Int): Quad? {
@@ -323,6 +369,41 @@ object DocumentDetector {
             }
         }
         return bestMask?.let { it to bestSize }
+    }
+
+    private fun allComponents(mask: BooleanArray, w: Int, h: Int): List<Pair<BooleanArray, Int>> {
+        val seen = BooleanArray(mask.size)
+        val queue = IntArray(mask.size)
+        val found = ArrayList<Pair<BooleanArray, Int>>()
+        for (start in mask.indices) {
+            if (!mask[start] || seen[start]) continue
+            var head = 0
+            var tail = 0
+            queue[tail++] = start
+            seen[start] = true
+            val cells = ArrayList<Int>()
+            while (head < tail) {
+                val i = queue[head++]
+                cells.add(i)
+                val x = i % w
+                val y = i / w
+                fun visit(nx: Int, ny: Int) {
+                    if (nx !in 0 until w || ny !in 0 until h) return
+                    val ni = ny * w + nx
+                    if (seen[ni] || !mask[ni]) return
+                    seen[ni] = true
+                    queue[tail++] = ni
+                }
+                visit(x + 1, y)
+                visit(x - 1, y)
+                visit(x, y + 1)
+                visit(x, y - 1)
+            }
+            val component = BooleanArray(mask.size)
+            for (i in cells) component[i] = true
+            found.add(component to cells.size)
+        }
+        return found.sortedByDescending { it.second }
     }
 
     private fun convexHull(points: List<ScanPoint>): List<ScanPoint> {

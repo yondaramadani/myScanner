@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +44,15 @@ import com.yondaramadani.myscanner.R
 fun ReviewScreen(
     pageFiles: List<String>,
     title: String,
+    tags: List<String>,
     showTitleField: Boolean,
     busy: Boolean,
     onTitleChange: (String) -> Unit,
+    onTagsChange: (List<String>) -> Unit,
     onBack: () -> Unit,
     onAddPage: () -> Unit,
     onDeletePage: (Int) -> Unit,
+    onMovePage: (Int, Int) -> Unit,
     onSave: () -> Unit,
 ) {
     val pagerState = rememberPagerState(pageCount = { pageFiles.size.coerceAtLeast(1) })
@@ -81,6 +87,27 @@ fun ReviewScreen(
                     singleLine = true,
                     label = { Text(stringResource(R.string.document_name)) },
                 )
+                Text(stringResource(R.string.tags_label), style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        stringResource(R.string.tag_receipt),
+                        stringResource(R.string.tag_invoice),
+                        stringResource(R.string.tag_document),
+                    ).forEach { tag ->
+                        FilterChip(
+                            selected = tags.contains(tag),
+                            onClick = {
+                                onTagsChange(if (tags.contains(tag)) tags - tag else tags + tag)
+                            },
+                            label = { Text(tag) },
+                        )
+                    }
+                }
             }
             if (pageFiles.isEmpty()) {
                 Text(stringResource(R.string.no_pages_left))
@@ -114,6 +141,28 @@ fun ReviewScreen(
                         pageFiles.size,
                     ),
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            val page = pagerState.currentPage.coerceIn(0, pageFiles.lastIndex)
+                            onMovePage(page, page - 1)
+                        },
+                        enabled = !busy && pagerState.currentPage > 0,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.move_left))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val page = pagerState.currentPage.coerceIn(0, pageFiles.lastIndex)
+                            onMovePage(page, page + 1)
+                        },
+                        enabled = !busy && pagerState.currentPage < pageFiles.lastIndex,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.move_right))
+                    }
+                }
                 OutlinedButton(
                     onClick = { onDeletePage(pagerState.currentPage.coerceIn(0, pageFiles.lastIndex)) },
                     enabled = !busy,

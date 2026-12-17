@@ -1,5 +1,6 @@
 package com.yondaramadani.myscanner.ui
 
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -26,19 +27,26 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yondaramadani.myscanner.R
+import com.yondaramadani.myscanner.data.ReceiptMeta
 import com.yondaramadani.myscanner.data.ScanDocument
 import com.yondaramadani.myscanner.data.ScanRepository
 import com.yondaramadani.myscanner.export.ShareHelper
+import com.yondaramadani.myscanner.ocr.ReceiptExtractor
+import com.yondaramadani.myscanner.ocr.ScanOcr
 import com.yondaramadani.myscanner.premium.CouponKeys
 import com.yondaramadani.myscanner.premium.CouponVerifier
 import com.yondaramadani.myscanner.premium.PremiumStore
+import com.yondaramadani.myscanner.scan.BitmapIO
 import com.yondaramadani.myscanner.ui.camera.CameraScreen
 import com.yondaramadani.myscanner.ui.crop.CropScreen
 import com.yondaramadani.myscanner.ui.document.DocumentScreen
 import com.yondaramadani.myscanner.ui.enhance.EnhanceScreen
 import com.yondaramadani.myscanner.ui.library.LibraryScreen
+import com.yondaramadani.myscanner.ui.markup.MarkupScreen
+import com.yondaramadani.myscanner.ui.ocr.TextScreen
 import com.yondaramadani.myscanner.ui.premium.PremiumScreen
 import com.yondaramadani.myscanner.ui.review.ReviewScreen
+import com.yondaramadani.myscanner.ui.session.AfterCapture
 import com.yondaramadani.myscanner.ui.session.ScanSessionViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +60,11 @@ private object Routes {
     const val Review = "review"
     const val Document = "document/{id}"
     const val Premium = "premium"
+    const val Text = "text/{id}"
+    const val Markup = "markup/{id}/{page}/{signature}"
     fun document(id: String) = "document/$id"
+    fun text(id: String) = "text/$id"
+    fun markup(id: String, page: Int, signature: Boolean) = "markup/$id/$page/${if (signature) 1 else 0}"
 }
 
 @Composable
@@ -72,7 +84,6 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             session.onPhotoImported(uri)
-            navController.navigate(Routes.Crop)
         }
     }
 
@@ -91,6 +102,22 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
     LaunchedEffect(sessionState.error) {
         val message = sessionState.error ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    LaunchedEffect(sessionState.afterCapture) {
+        when (sessionState.afterCapture) {
+            AfterCapture.CROP -> {
+                session.consumeAfterCapture()
+                navController.navigate(Routes.Crop)
+            }
+            AfterCapture.REVIEW -> {
+                session.consumeAfterCapture()
+                navController.navigate(Routes.Review) {
+                    popUpTo(Routes.Library) { inclusive = false }
+                }
+            }
+            AfterCapture.NONE -> Unit
+        }
     }
 
     fun openSavedDocument(id: String) {
@@ -145,14 +172,10 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
         composable(Routes.Camera) {
             CameraScreen(
                 busy = sessionState.busy,
-                onCaptured = { path ->
-                    session.onPhotoCaptured(path)
-                    navController.navigate(Routes.Crop)
-                },
-                onImported = { uri ->
-                    session.onPhotoImported(uri)
-                    navController.navigate(Routes.Crop)
-                },
+                captureMode = sessionState.captureMode,
+                onCaptureMode = session::setCaptureMode,
+                onCaptured = { path -> session.onPhotoCaptured(path) },
+                onImported = { uri -> session.onPhotoImported(uri) },
                 onClose = {
                     if (session.state.value.pageFiles.isNotEmpty()) {
                         navController.navigate(Routes.Review)
@@ -193,8 +216,14 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                 preview = sessionState.previewBitmap,
                 mode = sessionState.mode,
                 pageCount = sessionState.pageFiles.size,
+                cleanup = sessionState.cleanup,
+                dewarp = sessionState.dewarp,
+                applyToAll = sessionState.applyToAll,
                 busy = sessionState.busy || sessionState.previewBitmap == null,
                 onMode = session::setMode,
+                onCleanup = session::setCleanup,
+                onDewarp = session::setDewarp,
+                onApplyToAll = session::setApplyToAll,
                 onBack = { navController.popBackStack() },
                 onRotate = session::rotateResult,
                 onRetake = {
@@ -227,9 +256,11 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
             ReviewScreen(
                 pageFiles = sessionState.pageFiles,
                 title = sessionState.title,
+                tags = sessionState.tags,
                 showTitleField = sessionState.appendToDocumentId == null,
                 busy = sessionState.busy,
                 onTitleChange = session::updateTitle,
+                onTagsChange = session::updateTags,
                 onBack = {
                     navController.navigate(Routes.Camera) {
                         popUpTo(Routes.Camera) { inclusive = true }
@@ -241,6 +272,7 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     }
                 },
                 onDeletePage = session::deleteSessionPage,
+                onMovePage = session::moveSessionPage,
                 onSave = {
                     scope.launch {
                         val id = session.finishSession()
@@ -272,6 +304,7 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                 DocumentScreen(
                     document = current,
                     repository = repository,
+                    otherDocuments = documents.filter { it.id != id },
                     sharing = sharing,
                     onBack = {
                         refreshLibrary()
@@ -281,16 +314,20 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                         document = repository.rename(id, title)
                         refreshLibrary()
                     },
+                    onTags = { tags ->
+                        document = repository.setTags(id, tags)
+                        refreshLibrary()
+                    },
                     onAddPage = {
                         session.beginAppend(id)
                         navController.navigate(Routes.Camera)
                     },
-                    onSharePdf = {
+                    onSharePdf = { options ->
                         sharing = true
                         scope.launch {
                             try {
                                 val intent = withContext(Dispatchers.IO) {
-                                    ShareHelper.preparePdf(context, repository, current)
+                                    ShareHelper.preparePdf(context, repository, current, options)
                                 }
                                 ShareHelper.openShareSheet(
                                     context,
@@ -304,12 +341,12 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                             }
                         }
                     },
-                    onShareImage = { pageIndex ->
+                    onShareImage = { pageIndex, compress ->
                         sharing = true
                         scope.launch {
                             try {
                                 val intent = withContext(Dispatchers.IO) {
-                                    ShareHelper.prepareImage(context, repository, current, pageIndex)
+                                    ShareHelper.prepareImage(context, repository, current, pageIndex, compress)
                                 }
                                 ShareHelper.openShareSheet(
                                     context,
@@ -335,6 +372,117 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     },
                     onMovePage = { from, to ->
                         document = repository.movePage(id, from, to)
+                    },
+                    onRotateAll = {
+                        sharing = true
+                        scope.launch {
+                            document = withContext(Dispatchers.IO) { repository.rotateAll(id) }
+                            sharing = false
+                            refreshLibrary()
+                        }
+                    },
+                    onApplyModeAll = { mode ->
+                        sharing = true
+                        scope.launch {
+                            document = withContext(Dispatchers.IO) { repository.applyModeToAll(id, mode) }
+                            sharing = false
+                            refreshLibrary()
+                        }
+                    },
+                    onMerge = { otherId ->
+                        sharing = true
+                        scope.launch {
+                            document = withContext(Dispatchers.IO) { repository.merge(id, otherId) }
+                            sharing = false
+                            refreshLibrary()
+                        }
+                    },
+                    onOpenText = { navController.navigate(Routes.text(id)) },
+                    onMarkup = { page -> navController.navigate(Routes.markup(id, page, false)) },
+                    onSignature = { page -> navController.navigate(Routes.markup(id, page, true)) },
+                )
+            }
+        }
+        composable(
+            route = Routes.Text,
+            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            var document by remember(id, libraryTick) { mutableStateOf(repository.getDocument(id)) }
+            var running by remember { mutableStateOf(false) }
+            LaunchedEffect(id, libraryTick) {
+                document = withContext(Dispatchers.IO) { repository.getDocument(id) }
+            }
+            val current = document
+            if (current == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                TextScreen(
+                    text = current.ocrText,
+                    receipt = current.receipt,
+                    busy = running,
+                    onBack = { navController.popBackStack() },
+                    onRecognize = {
+                        running = true
+                        scope.launch {
+                            try {
+                                val updated = withContext(Dispatchers.IO) {
+                                    val texts = current.pageFiles.indices.map { index ->
+                                        val bitmap = BitmapIO.decode(repository.pageFile(current, index).absolutePath, 1600)
+                                        val text = ScanOcr.recognize(bitmap)
+                                        bitmap.recycle()
+                                        text
+                                    }
+                                    val fields = ReceiptExtractor.extract(texts.joinToString("\n"))
+                                    repository.saveOcr(
+                                        id,
+                                        texts,
+                                        ReceiptMeta(fields.merchant, fields.date, fields.total),
+                                    )
+                                }
+                                document = updated
+                                refreshLibrary()
+                            } catch (_: Exception) {
+                                Toast.makeText(context, context.getString(R.string.ocr_failed), Toast.LENGTH_SHORT).show()
+                            } finally {
+                                running = false
+                            }
+                        }
+                    },
+                )
+            }
+        }
+        composable(
+            route = Routes.Markup,
+            arguments = listOf(
+                navArgument("id") { type = NavType.StringType },
+                navArgument("page") { type = NavType.IntType },
+                navArgument("signature") { type = NavType.IntType },
+            ),
+        ) { entry ->
+            val id = entry.arguments?.getString("id").orEmpty()
+            val page = entry.arguments?.getInt("page") ?: 0
+            val signature = (entry.arguments?.getInt("signature") ?: 0) == 1
+            val document = remember(id, libraryTick) { repository.getDocument(id) }
+            val path = document?.let { repository.pageFile(it, page.coerceIn(0, it.pageCount - 1)).absolutePath }
+            val bitmap = remember(path, document?.updatedAt) { path?.let { BitmapFactory.decodeFile(it) } }
+            if (document == null || bitmap == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                MarkupScreen(
+                    bitmap = bitmap,
+                    signatureMode = signature,
+                    onBack = { navController.popBackStack() },
+                    onSave = { marked ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) { repository.replacePage(id, page, marked) }
+                            refreshLibrary()
+                            navController.popBackStack()
+                        }
                     },
                 )
             }

@@ -15,6 +15,20 @@ Aplikasi Android untuk memindai kertas, struk, dan kwitansi. Hasil yang disimpan
 - Simpan di perangkat tanpa akun, beri nama, dan lihat daftar pindaian
 - Bagikan PDF lewat lembar berbagi Android
 - Bagikan gambar JPEG; jika dokumen punya lebih dari satu halaman, bagikan per halaman
+- Ambil otomatis saat halaman diam, dengan sakelar yang terlihat; tombol rana tetap ada
+- Pembersihan tambahan untuk bayangan, jari, dan noda
+- Pelurusan kertas melengkung pada struk atau kwitansi terlipat
+- Terapkan satu filter atau putaran ke semua halaman
+- Geser urutan halaman, tambah halaman ke dokumen tersimpan, dan gabungkan dokumen
+- Ukuran halaman PDF seperti A4
+- Kompres PDF atau gambar saat berkas yang dibagikan besar
+- Tag seperti struk dan kwitansi
+- Baca teks di ponsel, utamakan bahasa Indonesia, lalu salin
+- Ambil pedagang, tanggal, dan total struk jika terbaca
+- Mode buku, kartu identitas, dan papan tulis
+- Coretan, tanda tangan, dan PDF ber kata sandi, tanpa watermark
+- Beberapa struk dalam satu foto jika tepinya dapat dipisah
+- Susun beberapa struk kecil di satu halaman PDF
 - Status gratis atau premium, dengan kode kupon untuk membuka premium
 
 ## Kebutuhan
@@ -27,8 +41,8 @@ Aplikasi Android untuk memindai kertas, struk, dan kwitansi. Hasil yang disimpan
 Identitas rilis:
 
 - `applicationId`: `com.yondaramadani.myscanner`
-- `versionCode`: `1`
-- `versionName`: `1.0.0`
+- `versionCode`: `2`
+- `versionName`: `1.1.0`
 - `targetSdk`: `36`
 
 Setiap unggahan berikutnya ke Google Play harus menaikkan `versionCode`.
@@ -56,12 +70,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## Alur pindai
 
 1. Di **Perpustakaan**, ketuk **Pindai** atau **Impor foto**.
-2. Di kamera, garis kuning mengikuti tepi dokumen. Ketuk tombol rana, atau impor foto lain.
-3. Geser sudut jika perlu, putar halaman, lalu ketuk **Lanjutkan**.
-4. Pilih **Berwarna**, **Abu-abu**, **Hitam putih**, atau **Struk pudar**. Putar atau ulangi foto bila hasilnya belum benar.
+2. Di kamera, pilih mode **Dokumen**, **Buku**, **Kartu identitas**, **Papan tulis**, atau **Beberapa struk**. Garis kuning mengikuti tepi. Ketuk tombol rana, atau biarkan **Ambil otomatis** memotret saat halaman diam.
+3. Geser sudut jika perlu, putar halaman, lalu ketuk **Lanjutkan**. Mode buku dan beberapa struk dapat langsung menambah beberapa halaman.
+4. Pilih filter, nyalakan pembersihan noda atau pelurusan lengkungan, lalu putar atau ulangi foto bila hasilnya belum benar.
 5. Ketuk **Tambah halaman** untuk halaman berikutnya, atau **Tinjau halaman**.
-6. Di tinjauan, beri nama dokumen, hapus halaman yang gagal, lalu **Simpan**.
-7. Buka dokumen untuk memeriksa halaman, lalu **Bagikan PDF** atau **Bagikan gambar** / **Bagikan halaman ini**. Berkas dikirim melalui lembar berbagi sistem.
+6. Di tinjauan, beri nama dan tag, geser urutan, hapus halaman yang gagal, lalu **Simpan**.
+7. Buka dokumen untuk memeriksa halaman, membaca teks, menambah coretan atau tanda tangan, lalu **Bagikan PDF** atau **Bagikan gambar**. Pilih ukuran A4, kompres berkas besar, atau kata sandi PDF bila perlu. Berkas dikirim melalui lembar berbagi sistem.
 
 Pindaian disimpan hanya di penyimpanan internal aplikasi. Cadangan Android dapat menyertakan data aplikasi jika pencadangan perangkat aktif.
 
@@ -162,7 +176,7 @@ Repositori ini menyiapkan bundel, kebijakan privasi, dan teks listing. Unggahan 
 6. Isi email kontak pengembang. Kebijakan privasi merujuk ke email itu.
 7. Isi formulir **Keamanan data**: aplikasi memproses foto kamera dan foto yang dipilih pengguna di perangkat; pindaian disimpan lokal; kode kupon diperiksa di ponsel; tidak ada akun; data tidak dikirim ke server pengembang. Nyatakan bahwa berbagi menyerahkan berkas ke aplikasi yang dipilih pengguna, dan bahwa cadangan Android dapat menyertakan data aplikasi jika pencadangan perangkat aktif.
 8. Isi kuesioner rating konten, target audiens, iklan (tidak ada iklan), dan akses aplikasi (semua fungsi tersedia tanpa login khusus).
-9. Nyatakan bahwa aplikasi memakai izin kamera untuk memotret dokumen.
+9. Nyatakan bahwa aplikasi memakai izin kamera untuk memotret dokumen. Jika Play menampilkan izin jaringan dari pustaka pembaca teks, jelaskan bahwa teks dibaca di ponsel dan pindaian tidak diunggah ke server pengembang.
 10. Setelah pengujian internal lolos, kirim rilis ke peninjauan produksi.
 
 Jangan unggah keystore, kata sandi, atau `tools/coupon/owner-private.pem`.

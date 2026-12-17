@@ -58,18 +58,23 @@ data class Quad(
         return kotlin.math.abs(sum) / 2f
     }
 
-    fun isUsable(width: Int, height: Int): Boolean {
+    fun isUsable(
+        width: Int,
+        height: Int,
+        minRatio: Float = 0.08f,
+        minSideFraction: Float = 0.12f,
+    ): Boolean {
         val imageArea = width.toFloat() * height.toFloat()
         if (imageArea <= 0f) return false
         val ratio = area() / imageArea
-        if (ratio < 0.08f || ratio > 0.98f) return false
+        if (ratio < minRatio || ratio > 0.98f) return false
         val sides = listOf(
             tl.distanceTo(tr),
             tr.distanceTo(br),
             br.distanceTo(bl),
             bl.distanceTo(tl),
         )
-        val minSide = min(width, height) * 0.12f
+        val minSide = min(width, height) * minSideFraction
         if (sides.any { it < minSide }) return false
         return true
     }
