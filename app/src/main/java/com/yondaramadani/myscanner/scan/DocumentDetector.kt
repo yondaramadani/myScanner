@@ -10,6 +10,10 @@ object DocumentDetector {
     private const val DETECT_MAX_SIDE = 480
 
     fun detect(source: Bitmap): Quad {
+        return detectOrNull(source) ?: Quad.inset(source.width, source.height, 0.06f)
+    }
+
+    fun detectOrNull(source: Bitmap): Quad? {
         val longest = max(source.width, source.height).coerceAtLeast(1)
         val scale = if (longest > DETECT_MAX_SIDE) DETECT_MAX_SIDE.toFloat() / longest else 1f
         val w = max(32, (source.width * scale).roundToInt())
@@ -28,7 +32,7 @@ object DocumentDetector {
         val chosen = listOfNotNull(edgeQuad, paperQuad)
             .filter { it.isUsable(w, h) }
             .maxByOrNull { score(it, w, h) }
-            ?: Quad.inset(w, h, 0.06f)
+            ?: return null
 
         val sx = source.width.toFloat() / w.toFloat()
         val sy = source.height.toFloat() / h.toFloat()

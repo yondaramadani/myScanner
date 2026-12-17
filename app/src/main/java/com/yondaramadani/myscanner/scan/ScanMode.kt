@@ -4,4 +4,5 @@ enum class ScanMode {
     COLOR,
     GRAY,
     BLACK_WHITE,
+    FAINT,
 }

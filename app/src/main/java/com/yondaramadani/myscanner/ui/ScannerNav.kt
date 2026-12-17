@@ -1,6 +1,9 @@
 package com.yondaramadani.myscanner.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +34,7 @@ import com.yondaramadani.myscanner.ui.crop.CropScreen
 import com.yondaramadani.myscanner.ui.document.DocumentScreen
 import com.yondaramadani.myscanner.ui.enhance.EnhanceScreen
 import com.yondaramadani.myscanner.ui.library.LibraryScreen
+import com.yondaramadani.myscanner.ui.review.ReviewScreen
 import com.yondaramadani.myscanner.ui.session.ScanSessionViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +45,7 @@ private object Routes {
     const val Camera = "camera"
     const val Crop = "crop"
     const val Enhance = "enhance"
+    const val Review = "review"
     const val Document = "document/{id}"
     fun document(id: String) = "document/$id"
 }
@@ -54,9 +59,19 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
     var libraryTick by remember { mutableIntStateOf(0) }
     var documents by remember { mutableStateOf(emptyList<ScanDocument>()) }
     val scope = rememberCoroutineScope()
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            session.onPhotoImported(uri)
+            navController.navigate(Routes.Crop)
+        }
+    }
 
     fun refreshLibrary() {
         libraryTick++
+    }
+
+    fun launchImport() {
+        importLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     LaunchedEffect(libraryTick) {
@@ -85,6 +100,10 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     session.beginNewScan()
                     navController.navigate(Routes.Camera)
                 },
+                onImport = {
+                    session.beginNewScan()
+                    launchImport()
+                },
                 onOpen = { id -> navController.navigate(Routes.document(id)) },
             )
         }
@@ -95,15 +114,16 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     session.onPhotoCaptured(path)
                     navController.navigate(Routes.Crop)
                 },
+                onImported = { uri ->
+                    session.onPhotoImported(uri)
+                    navController.navigate(Routes.Crop)
+                },
                 onClose = {
-                    scope.launch {
-                        if (session.state.value.pageFiles.isNotEmpty()) {
-                            val id = session.finishSession(null)
-                            if (id != null) openSavedDocument(id) else navController.popBackStack()
-                        } else {
-                            session.discardSession()
-                            navController.popBackStack()
-                        }
+                    if (session.state.value.pageFiles.isNotEmpty()) {
+                        navController.navigate(Routes.Review)
+                    } else {
+                        session.discardSession()
+                        navController.popBackStack()
                     }
                 },
             )
@@ -121,7 +141,11 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                     quad = quad,
                     busy = sessionState.busy,
                     onQuadChange = session::updateQuad,
-                    onRetake = { navController.popBackStack() },
+                    onRetake = {
+                        session.discardCurrentCapture()
+                        navController.popBackStack()
+                    },
+                    onRotate = session::rotateCapture,
                     onContinue = {
                         session.confirmCrop()
                         navController.navigate(Routes.Enhance)
@@ -137,6 +161,13 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                 busy = sessionState.busy || sessionState.previewBitmap == null,
                 onMode = session::setMode,
                 onBack = { navController.popBackStack() },
+                onRotate = session::rotateResult,
+                onRetake = {
+                    session.discardCurrentCapture()
+                    navController.navigate(Routes.Camera) {
+                        popUpTo(Routes.Camera) { inclusive = true }
+                    }
+                },
                 onAddPage = {
                     scope.launch {
                         if (session.acceptCurrentPage()) {
@@ -146,15 +177,42 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                         }
                     }
                 },
-                onSave = {
+                onReview = {
                     scope.launch {
                         if (session.acceptCurrentPage()) {
-                            val id = session.finishSession(null)
-                            if (id != null) {
-                                openSavedDocument(id)
-                            } else {
-                                Toast.makeText(context, context.getString(R.string.save_failed), Toast.LENGTH_SHORT).show()
+                            navController.navigate(Routes.Review) {
+                                popUpTo(Routes.Library) { inclusive = false }
                             }
+                        }
+                    }
+                },
+            )
+        }
+        composable(Routes.Review) {
+            ReviewScreen(
+                pageFiles = sessionState.pageFiles,
+                title = sessionState.title,
+                showTitleField = sessionState.appendToDocumentId == null,
+                busy = sessionState.busy,
+                onTitleChange = session::updateTitle,
+                onBack = {
+                    navController.navigate(Routes.Camera) {
+                        popUpTo(Routes.Camera) { inclusive = true }
+                    }
+                },
+                onAddPage = {
+                    navController.navigate(Routes.Camera) {
+                        popUpTo(Routes.Camera) { inclusive = true }
+                    }
+                },
+                onDeletePage = session::deleteSessionPage,
+                onSave = {
+                    scope.launch {
+                        val id = session.finishSession()
+                        if (id != null) {
+                            openSavedDocument(id)
+                        } else {
+                            Toast.makeText(context, context.getString(R.string.save_failed), Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -211,12 +269,12 @@ fun ScannerNav(session: ScanSessionViewModel = viewModel()) {
                             }
                         }
                     },
-                    onShareImage = {
+                    onShareImage = { pageIndex ->
                         sharing = true
                         scope.launch {
                             try {
                                 val intent = withContext(Dispatchers.IO) {
-                                    ShareHelper.prepareImages(context, repository, current)
+                                    ShareHelper.prepareImage(context, repository, current, pageIndex)
                                 }
                                 ShareHelper.openShareSheet(
                                     context,

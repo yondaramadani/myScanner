@@ -3,11 +3,12 @@
     <string name="app_name">MyScanner</string>
     <string name="library_title">Perpustakaan</string>
     <string name="scan_action">Pindai</string>
+    <string name="import_photo">Impor foto</string>
     <string name="empty_library_title">Belum ada pindaian</string>
     <string name="empty_library_body">Pindai kertas, struk, atau kwitansi. Hasilnya disimpan di perangkat ini dan terlihat seperti hasil mesin pemindai.</string>
     <string name="page_count">%1$d halaman</string>
     <string name="camera_title">Ambil foto</string>
-    <string name="camera_hint">Posisikan dokumen di dalam bingkai, lalu ketuk tombol rana.</string>
+    <string name="camera_hint">Garis mengikuti tepi dokumen. Ketuk tombol rana untuk memotret.</string>
     <string name="camera_permission_title">Izin kamera diperlukan</string>
     <string name="camera_permission_body">MyScanner memakai kamera untuk memotret dokumen, struk, dan kwitansi.</string>
     <string name="grant_permission">Izinkan kamera</string>
@@ -20,6 +21,7 @@
     <string name="crop_title">Sesuaikan sudut</string>
     <string name="crop_hint">Geser keempat sudut agar pas dengan tepi kertas, struk, atau kwitansi.</string>
     <string name="retake">Ulangi foto</string>
+    <string name="rotate">Putar</string>
     <string name="continue_action">Lanjutkan</string>
     <string name="correcting">Meratakan perspektif…</string>
     <string name="enhance_title">Hasil pindaian</string>
@@ -27,9 +29,14 @@
     <string name="mode_color">Berwarna</string>
     <string name="mode_gray">Abu-abu</string>
     <string name="mode_bw">Hitam putih</string>
+    <string name="mode_faint">Struk pudar</string>
     <string name="add_page">Tambah halaman</string>
+    <string name="review_pages">Tinjau halaman</string>
     <string name="save_document">Simpan</string>
     <string name="processing">Memproses pindaian…</string>
+    <string name="review_title">Tinjau halaman</string>
+    <string name="review_hint">Periksa setiap halaman. Hapus halaman yang gagal sebelum dokumen disimpan dan dibagikan.</string>
+    <string name="document_name">Nama dokumen</string>
     <string name="document_title">Dokumen</string>
     <string name="rename">Ubah nama</string>
     <string name="rename_title">Nama dokumen</string>
@@ -37,6 +44,7 @@
     <string name="save">Simpan</string>
     <string name="share_pdf">Bagikan PDF</string>
     <string name="share_image">Bagikan gambar</string>
+    <string name="share_this_page">Bagikan halaman ini</string>
     <string name="share_pdf_chooser">Bagikan PDF dengan</string>
     <string name="share_image_chooser">Bagikan gambar dengan</string>
     <string name="delete_document">Hapus dokumen</string>
@@ -44,16 +52,12 @@
     <string name="delete_document_confirm">Hapus dokumen ini dari perpustakaan?</string>
     <string name="delete_page_confirm">Hapus halaman ini?</string>
     <string name="delete">Hapus</string>
-    <string name="discard_scan_title">Buang pindaian?</string>
-    <string name="discard_scan_body">Halaman yang belum disimpan akan dihapus.</string>
-    <string name="discard">Buang</string>
-    <string name="keep_editing">Lanjut mengedit</string>
     <string name="page_indicator">Halaman %1$d dari %2$d</string>
-    <string name="default_scan_title">Pindaian %1$s</string>
     <string name="share_failed">Berkas tidak dapat dibagikan.</string>
     <string name="save_failed">Pindaian gagal disimpan.</string>
     <string name="move_left">Geser ke kiri</string>
     <string name="move_right">Geser ke kanan</string>
     <string name="back">Kembali</string>
     <string name="preparing_share">Menyiapkan berkas…</string>
+    <string name="no_pages_left">Tidak ada halaman tersisa. Ambil foto lagi.</string>
 </resources>

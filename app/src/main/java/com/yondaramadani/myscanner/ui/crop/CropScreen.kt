@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +59,7 @@ fun CropScreen(
     busy: Boolean,
     onQuadChange: (Quad) -> Unit,
     onRetake: () -> Unit,
+    onRotate: () -> Unit,
     onContinue: () -> Unit,
 ) {
     Scaffold(
@@ -67,6 +69,11 @@ fun CropScreen(
                 navigationIcon = {
                     IconButton(onClick = onRetake) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.retake))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRotate, enabled = !busy) {
+                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = stringResource(R.string.rotate))
                     }
                 },
             )
@@ -112,6 +119,9 @@ fun CropScreen(
             ) {
                 OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f), enabled = !busy) {
                     Text(stringResource(R.string.retake))
+                }
+                OutlinedButton(onClick = onRotate, modifier = Modifier.weight(1f), enabled = !busy) {
+                    Text(stringResource(R.string.rotate))
                 }
                 Button(onClick = onContinue, modifier = Modifier.weight(1f), enabled = !busy) {
                     Text(stringResource(R.string.continue_action))

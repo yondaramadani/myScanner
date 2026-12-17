@@ -2,11 +2,15 @@ package com.yondaramadani.myscanner.ui.camera
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -45,11 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -57,13 +59,26 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yondaramadani.myscanner.R
+import com.yondaramadani.myscanner.scan.DocumentDetector
+import com.yondaramadani.myscanner.scan.LiveFrame
+import com.yondaramadani.myscanner.scan.Quad
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.max
+
+private data class LiveOutline(
+    val quad: Quad,
+    val imageWidth: Int,
+    val imageHeight: Int,
+)
 
 @Composable
 fun CameraScreen(
     busy: Boolean,
     onCaptured: (String) -> Unit,
+    onImported: (Uri) -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -73,8 +88,11 @@ fun CameraScreen(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onImported(uri)
     }
 
     Box(
@@ -84,16 +102,26 @@ fun CameraScreen(
     ) {
         when {
             !granted -> PermissionPane(
-                onRequest = { launcher.launch(Manifest.permission.CAMERA) },
+                onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onImport = {
+                    importLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 onClose = onClose,
             )
-            else -> CameraPane(busy = busy, onCaptured = onCaptured, onClose = onClose)
+            else -> CameraPane(
+                busy = busy,
+                onCaptured = onCaptured,
+                onImport = {
+                    importLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onClose = onClose,
+            )
         }
     }
 }
 
 @Composable
-private fun PermissionPane(onRequest: () -> Unit, onClose: () -> Unit) {
+private fun PermissionPane(onRequest: () -> Unit, onImport: () -> Unit, onClose: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -108,6 +136,8 @@ private fun PermissionPane(onRequest: () -> Unit, onClose: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         Button(onClick = onRequest) { Text(stringResource(R.string.grant_permission)) }
         Spacer(Modifier.height(8.dp))
+        Button(onClick = onImport) { Text(stringResource(R.string.import_photo)) }
+        Spacer(Modifier.height(8.dp))
         Button(onClick = onClose) { Text(stringResource(R.string.close)) }
     }
 }
@@ -116,6 +146,7 @@ private fun PermissionPane(onRequest: () -> Unit, onClose: () -> Unit) {
 private fun CameraPane(
     busy: Boolean,
     onCaptured: (String) -> Unit,
+    onImport: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -126,15 +157,44 @@ private fun CameraPane(
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
             .build()
     }
-    val executor = remember { Executors.newSingleThreadExecutor() }
+    val analysis = remember {
+        ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+    }
+    val captureExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var flashOn by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var capturing by remember { mutableStateOf(false) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var outline by remember { mutableStateOf<LiveOutline?>(null) }
+    val analyzing = remember { AtomicBoolean(false) }
+    val lastAnalysis = remember { AtomicLong(0L) }
 
     DisposableEffect(lifecycleOwner) {
         val future = ProcessCameraProvider.getInstance(context)
         val mainExecutor = ContextCompat.getMainExecutor(context)
+        analysis.setAnalyzer(analysisExecutor) { image ->
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastAnalysis.get() < 280L || !analyzing.compareAndSet(false, true)) {
+                image.close()
+                return@setAnalyzer
+            }
+            lastAnalysis.set(now)
+            try {
+                val bitmap = LiveFrame.uprightBitmap(image)
+                val quad = DocumentDetector.detectOrNull(bitmap)
+                val next = quad?.let { LiveOutline(it, bitmap.width, bitmap.height) }
+                bitmap.recycle()
+                previewView.post { outline = next }
+            } catch (error: Exception) {
+                Log.w("MyScanner", "Live detection failed", error)
+            } finally {
+                analyzing.set(false)
+                image.close()
+            }
+        }
         val listener = Runnable {
             try {
                 val provider = future.get()
@@ -147,6 +207,7 @@ private fun CameraPane(
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
                     imageCapture,
+                    analysis,
                 )
             } catch (error: Exception) {
                 Log.e("MyScanner", "Camera bind failed", error)
@@ -156,11 +217,13 @@ private fun CameraPane(
         future.addListener(listener, mainExecutor)
         onDispose {
             boundCamera = null
+            analysis.clearAnalyzer()
             try {
                 future.get().unbindAll()
             } catch (_: Exception) {
             }
-            executor.shutdown()
+            captureExecutor.shutdown()
+            analysisExecutor.shutdown()
         }
     }
 
@@ -178,7 +241,7 @@ private fun CameraPane(
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        DocumentGuide(Modifier.fillMaxSize())
+        LiveEdgeOverlay(outline, Modifier.fillMaxSize())
 
         Row(
             Modifier
@@ -192,12 +255,17 @@ private fun CameraPane(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
             }
             Text(stringResource(R.string.camera_title), color = Color.White, style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = { flashOn = !flashOn }) {
-                Icon(
-                    if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                    contentDescription = stringResource(if (flashOn) R.string.flash_on else R.string.flash_off),
-                    tint = Color.White,
-                )
+            Row {
+                IconButton(onClick = onImport) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.import_photo), tint = Color.White)
+                }
+                IconButton(onClick = { flashOn = !flashOn }) {
+                    Icon(
+                        if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                        contentDescription = stringResource(if (flashOn) R.string.flash_on else R.string.flash_off),
+                        tint = Color.White,
+                    )
+                }
             }
         }
 
@@ -223,7 +291,7 @@ private fun CameraPane(
                     val options = ImageCapture.OutputFileOptions.Builder(photo).build()
                     imageCapture.takePicture(
                         options,
-                        executor,
+                        captureExecutor,
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                                 previewView.post {
@@ -274,16 +342,19 @@ private fun CameraPane(
 }
 
 @Composable
-private fun DocumentGuide(modifier: Modifier) {
+private fun LiveEdgeOverlay(outline: LiveOutline?, modifier: Modifier) {
     Canvas(modifier) {
-        val insetX = size.width * 0.08f
-        val insetY = size.height * 0.16f
-        drawRoundRect(
-            color = Color(0xFFF2C14E),
-            topLeft = Offset(insetX, insetY),
-            size = Size(size.width - insetX * 2, size.height - insetY * 2),
-            cornerRadius = CornerRadius(18f, 18f),
-            style = Stroke(width = 4f),
-        )
+        val current = outline ?: return@Canvas
+        val scale = max(size.width / current.imageWidth, size.height / current.imageHeight)
+        val drawnW = current.imageWidth * scale
+        val drawnH = current.imageHeight * scale
+        val left = (size.width - drawnW) / 2f
+        val top = (size.height - drawnH) / 2f
+        fun map(x: Float, y: Float) = Offset(left + x * scale, top + y * scale)
+        val points = current.quad.points().map { map(it.x, it.y) }
+        for (i in points.indices) {
+            drawLine(Color(0xFFF2C14E), points[i], points[(i + 1) % points.size], strokeWidth = 6f)
+        }
+        points.forEach { drawCircle(Color.White, radius = 8f, center = it) }
     }
 }
