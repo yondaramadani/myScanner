@@ -19,3 +19,8 @@ out/
 .kotlin/
 tools/coupon/owner-private.pem
 tools/coupon/*.pem
+keystore.properties
+*.jks
+*.keystore
+*.p12
+upload-keystore.jks

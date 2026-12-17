@@ -1,19 +1,76 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+fun firstNonBlank(vararg values: String?): String? =
+    values.firstOrNull { !it.isNullOrBlank() }?.trim()
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.isFile) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+val releaseStoreFilePath = firstNonBlank(
+    keystoreProperties.getProperty("storeFile"),
+    System.getenv("MYSCANNER_STORE_FILE"),
+)
+val releaseStorePassword = firstNonBlank(
+    keystoreProperties.getProperty("storePassword"),
+    System.getenv("MYSCANNER_STORE_PASSWORD"),
+)
+val releaseKeyAlias = firstNonBlank(
+    keystoreProperties.getProperty("keyAlias"),
+    System.getenv("MYSCANNER_KEY_ALIAS"),
+)
+val releaseKeyPassword = firstNonBlank(
+    keystoreProperties.getProperty("keyPassword"),
+    System.getenv("MYSCANNER_KEY_PASSWORD"),
+)
+val releaseStoreFile = releaseStoreFilePath?.let { path ->
+    val candidate = file(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+val hasReleaseSigning =
+    releaseStoreFile?.isFile == true &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+if (!hasReleaseSigning) {
+    logger.warn(
+        "MyScanner release signing is not configured. " +
+            "bundleRelease and assembleRelease will produce unsigned artifacts. " +
+            "Create keystore.properties or set MYSCANNER_STORE_FILE, " +
+            "MYSCANNER_STORE_PASSWORD, MYSCANNER_KEY_ALIAS, and MYSCANNER_KEY_PASSWORD.",
+    )
+}
+
 android {
     namespace = "com.yondaramadani.myscanner"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.yondaramadani.myscanner"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +80,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -42,6 +102,12 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 }
