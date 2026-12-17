@@ -19,15 +19,24 @@ Aplikasi Android untuk memindai kertas, struk, dan kwitansi. Hasil yang disimpan
 
 ## Kebutuhan
 
-- Android Studio Ladybug (2024.2) atau lebih baru
+- Android Studio Meerkat (2024.3.1) atau lebih baru
 - JDK 17 atau lebih baru
-- Android SDK Platform 35 dan Build-Tools 35
+- Android SDK Platform 36 dan Build-Tools 36
 - Perangkat atau emulator Android 8.0 (API 26) ke atas
+
+Identitas rilis:
+
+- `applicationId`: `com.yondaramadani.myscanner`
+- `versionCode`: `1`
+- `versionName`: `1.0.0`
+- `targetSdk`: `36`
+
+Setiap unggahan berikutnya ke Google Play harus menaikkan `versionCode`.
 
 ## Membuka dan menjalankan
 
 1. Clone repositori ini, lalu buka foldernya di Android Studio.
-2. Tunggu Gradle selesai sinkron. Jika diminta, pasang Android SDK 35.
+2. Tunggu Gradle selesai sinkron. Jika diminta, pasang Android SDK 36.
 3. Hubungkan ponsel Android dengan USB debugging, atau jalankan emulator.
 4. Pilih konfigurasi **app**, lalu tekan **Run**.
 5. Saat pertama memindai, izinkan akses kamera. Impor foto memakai pemilih foto sistem.
@@ -54,7 +63,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 6. Di tinjauan, beri nama dokumen, hapus halaman yang gagal, lalu **Simpan**.
 7. Buka dokumen untuk memeriksa halaman, lalu **Bagikan PDF** atau **Bagikan gambar** / **Bagikan halaman ini**. Berkas dikirim melalui lembar berbagi sistem.
 
-Pindaian disimpan hanya di penyimpanan internal aplikasi.
+Pindaian disimpan hanya di penyimpanan internal aplikasi. Cadangan Android dapat menyertakan data aplikasi jika pencadangan perangkat aktif.
 
 ## Gratis dan premium
 
@@ -76,7 +85,7 @@ python3 tools/coupon/generate_coupon.py --init
 
 Perintah itu menulis kunci privat ke `tools/coupon/owner-private.pem` dan kunci publik ke `app/src/main/res/raw/coupon_public.pem`. Simpan kunci privat hanya di komputer pemilik. Jangan commit berkas itu. Jika kunci publik di aplikasi sudah ada, jangan membuat kunci baru kecuali APK akan dibangun ulang.
 
-2. Jika kunci publik di aplikasi berubah, bangun ulang APK sebelum membagikannya.
+2. Jika kunci publik di aplikasi berubah, bangun ulang bundel rilis sebelum mengunggahnya.
 
 3. Buat kupon:
 
@@ -85,3 +94,75 @@ python3 tools/coupon/generate_coupon.py
 ```
 
 Salin seluruh baris yang diawali `MS1.` dan berikan kepada pengguna.
+
+## Kunci unggah Play
+
+Google Play memakai Play App Signing. Pemilik membuat **kunci unggah**, menandatangani Android App Bundle dengan kunci itu, lalu mengunggah bundelnya. Google menyimpan kunci penandatanganan aplikasi. Jangan commit keystore, kata sandi, `keystore.properties`, atau kunci privat kupon.
+
+Buat kunci unggah sekali, di komputer pemilik:
+
+```bash
+keytool -genkeypair -v \
+  -keystore upload-keystore.jks \
+  -alias upload \
+  -keyalg RSA \
+  -keysize 2048 \
+  -validity 10000
+```
+
+Pada JDK 17 atau lebih baru, `keytool` membuat keystore PKCS12. Untuk jenis itu, kata sandi kunci harus sama dengan kata sandi keystore.
+
+Simpan `upload-keystore.jks` dan kata sandinya di tempat pribadi, plus salinan cadangan di luar komputer kerja. Jika kunci unggah hilang, pemilik harus meminta reset kunci unggah di Play Console. Jangan memakai kunci debug untuk unggahan Play.
+
+Salin `keystore.properties.example` menjadi `keystore.properties` di akar repositori, lalu isi:
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=kata-sandi-keystore
+keyAlias=upload
+keyPassword=kata-sandi-kunci
+```
+
+`storeFile` boleh berupa jalur absolut, atau jalur relatif terhadap akar repositori. Sebagai ganti berkas itu, atau untuk nilai yang masih kosong, Gradle membaca:
+
+- `MYSCANNER_STORE_FILE`
+- `MYSCANNER_STORE_PASSWORD`
+- `MYSCANNER_KEY_ALIAS`
+- `MYSCANNER_KEY_PASSWORD`
+
+Jika keystore atau kata sandi belum ada, `bundleRelease` tetap berjalan dan menghasilkan bundel yang belum ditandatangani. Bundel itu tidak dapat diunggah ke Play.
+
+## Membangun Android App Bundle
+
+Setelah kunci unggah terpasang:
+
+```bash
+./gradlew bundleRelease
+```
+
+Bundel ada di `app/build/outputs/bundle/release/app-release.aab`. Unggah berkas itu, bukan APK debug.
+
+Tanpa keystore, pemeriksaan rilis yang tidak ditandatangani:
+
+```bash
+./gradlew assembleRelease
+```
+
+APK rilis unsigned ada di `app/build/outputs/apk/release/`.
+
+## Yang masih harus dilakukan pemilik di Play Console
+
+Repositori ini menyiapkan bundel, kebijakan privasi, dan teks listing. Unggahan dan formulir Play tetap dikerjakan pemilik.
+
+1. Buat aplikasi di [Play Console](https://play.google.com/console) dengan nama **MyScanner**, bahasa default Indonesia, dan jenis aplikasi.
+2. Aktifkan Play App Signing saat diminta, lalu unggah `app-release.aab` yang sudah ditandatangani kunci unggah ke jalur pengujian internal lebih dulu.
+3. Terbitkan teks `store/privacy-policy.md` di URL publik yang bisa dibuka tanpa login, lalu tempel URL itu di kebijakan privasi Play Console. Play mewajibkan URL, bukan hanya berkas di repositori.
+4. Isi listing toko dari `store/play-store-listing.md`: nama, deskripsi singkat, dan deskripsi lengkap. Unggah ikon `store/play-icon-512.png` (512 × 512).
+5. Siapkan grafis yang belum ada di repositori: feature graphic 1024 × 500, serta tangkapan layar ponsel. Ambil tangkapan layar dari aplikasi di perangkat.
+6. Isi email kontak pengembang. Kebijakan privasi merujuk ke email itu.
+7. Isi formulir **Keamanan data**: aplikasi memproses foto kamera dan foto yang dipilih pengguna di perangkat; pindaian disimpan lokal; kode kupon diperiksa di ponsel; tidak ada akun; data tidak dikirim ke server pengembang. Nyatakan bahwa berbagi menyerahkan berkas ke aplikasi yang dipilih pengguna, dan bahwa cadangan Android dapat menyertakan data aplikasi jika pencadangan perangkat aktif.
+8. Isi kuesioner rating konten, target audiens, iklan (tidak ada iklan), dan akses aplikasi (semua fungsi tersedia tanpa login khusus).
+9. Nyatakan bahwa aplikasi memakai izin kamera untuk memotret dokumen.
+10. Setelah pengujian internal lolos, kirim rilis ke peninjauan produksi.
+
+Jangan unggah keystore, kata sandi, atau `tools/coupon/owner-private.pem`.
