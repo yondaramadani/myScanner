@@ -15,6 +15,7 @@ Aplikasi Android untuk memindai kertas, struk, dan kwitansi. Hasil yang disimpan
 - Simpan di perangkat tanpa akun, beri nama, dan lihat daftar pindaian
 - Bagikan PDF lewat lembar berbagi Android
 - Bagikan gambar JPEG; jika dokumen punya lebih dari satu halaman, bagikan per halaman
+- Status gratis atau premium, dengan kode kupon untuk membuka premium
 
 ## Kebutuhan
 
@@ -54,3 +55,33 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 7. Buka dokumen untuk memeriksa halaman, lalu **Bagikan PDF** atau **Bagikan gambar** / **Bagikan halaman ini**. Berkas dikirim melalui lembar berbagi sistem.
 
 Pindaian disimpan hanya di penyimpanan internal aplikasi.
+
+## Gratis dan premium
+
+Pindai, simpan, dan bagikan sebagai PDF atau gambar tetap gratis. Tidak ada kupon yang diperlukan untuk alur itu.
+
+Premium dibuka dengan kode kupon. Di **Perpustakaan**, ketuk status **Gratis** atau **Premium**, tempel kupon, lalu **Buka premium**. Kupon yang sah menyimpan status premium di ponsel itu. Kupon yang tidak sah menampilkan pesan kesalahan dan aplikasi tetap gratis.
+
+Aplikasi hanya berisi kunci publik untuk memeriksa kupon. Kunci privat tidak ikut di APK dan tidak boleh masuk repositori, karena APK bisa dibongkar.
+
+## Membuat kupon
+
+Alat ini dijalankan pemilik di luar aplikasi. Dibutuhkan Python 3 dan OpenSSL.
+
+1. Simpan kunci privat pemilik di `tools/coupon/owner-private.pem`. Berkas itu tidak ada di repositori. Jika belum ada kunci sama sekali:
+
+```bash
+python3 tools/coupon/generate_coupon.py --init
+```
+
+Perintah itu menulis kunci privat ke `tools/coupon/owner-private.pem` dan kunci publik ke `app/src/main/res/raw/coupon_public.pem`. Simpan kunci privat hanya di komputer pemilik. Jangan commit berkas itu. Jika kunci publik di aplikasi sudah ada, jangan membuat kunci baru kecuali APK akan dibangun ulang.
+
+2. Jika kunci publik di aplikasi berubah, bangun ulang APK sebelum membagikannya.
+
+3. Buat kupon:
+
+```bash
+python3 tools/coupon/generate_coupon.py
+```
+
+Salin seluruh baris yang diawali `MS1.` dan berikan kepada pengguna.

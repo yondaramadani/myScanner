@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,9 +57,11 @@ import java.util.Locale
 fun LibraryScreen(
     documents: List<ScanDocument>,
     repository: ScanRepository,
+    isPremium: Boolean,
     onScan: () -> Unit,
     onImport: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenPremium: () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -70,6 +73,12 @@ fun LibraryScreen(
                     actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
                 actions = {
+                    TextButton(onClick = onOpenPremium) {
+                        Text(
+                            stringResource(if (isPremium) R.string.status_premium else R.string.status_free),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
                     IconButton(onClick = onImport) {
                         Icon(Icons.Filled.PhotoLibrary, contentDescription = stringResource(R.string.import_photo))
                     }
