@@ -14,7 +14,9 @@ MyScanner memproses data berikut hanya di perangkat:
 
 - Foto dari kamera, ketika pengguna memotret dokumen.
 - Foto yang sudah ada di ponsel, ketika pengguna memilih **Impor foto**. Aplikasi membuka pemilih foto sistem dan hanya menerima gambar yang dipilih pengguna. Aplikasi tidak membaca seluruh galeri.
-- Hasil pindaian: gambar JPEG halaman, gambar mini, nama dokumen, serta tanggal pembuatan dan perubahan.
+- Hasil pindaian: gambar JPEG halaman, gambar mini, nama dokumen, tag, teks yang dibaca dari pindaian, isian struk yang terbaca, serta tanggal pembuatan dan perubahan.
+- Coretan atau tanda tangan yang digambar pengguna pada halaman.
+- Kata sandi PDF, jika pengguna mengisinya saat berbagi. Kata sandi dipakai di ponsel untuk mengunci berkas yang dibagikan dan tidak disimpan sebagai akun.
 - Kode kupon yang ditempel pengguna, jika pengguna ingin membuka status premium.
 - Status premium di ponsel itu, setelah kupon yang sah diterima.
 
@@ -22,7 +24,7 @@ Aplikasi tidak meminta nama, email, nomor telepon, lokasi, kontak, atau data aku
 
 ## Kamera
 
-Izin kamera dipakai untuk melihat pratinjau dan memotret dokumen, struk, atau kwitansi. Lampu kilat memakai kamera yang sama. Foto diproses di ponsel: tepi terdeteksi, halaman dipotong dan diratakan, lalu hasil dirapikan. Jika izin kamera ditolak, pengguna masih dapat mengimpor foto yang sudah ada.
+Izin kamera dipakai untuk melihat pratinjau dan memotret dokumen, struk, atau kwitansi. Lampu kilat memakai kamera yang sama. Foto diproses di ponsel: tepi terdeteksi, halaman dipotong dan diratakan, lalu hasil dirapikan. Pembacaan teks juga berjalan di ponsel. Jika izin kamera ditolak, pengguna masih dapat mengimpor foto yang sudah ada.
 
 ## Foto di ponsel
 
@@ -48,7 +50,9 @@ Pindai, simpan, dan bagikan PDF atau gambar tetap tersedia tanpa kupon dan tanpa
 
 ## Jaringan, iklan, dan analitik
 
-MyScanner tidak memiliki akun pengguna dan tidak mengirim pindaian ke server pengembang. Aplikasi tidak memuat iklan dan tidak memakai layanan analitik pihak ketiga. Izin internet tidak dideklarasikan oleh aplikasi.
+MyScanner tidak memiliki akun pengguna dan tidak mengirim pindaian ke server pengembang. Aplikasi tidak memuat iklan dan tidak memakai layanan analitik pihak ketiga.
+
+Pembacaan teks memakai pustaka di perangkat. Pustaka itu dapat mendeklarasikan izin jaringan dan status jaringan. Model pengenal teks dibundel di aplikasi. MyScanner tidak memakai izin itu untuk mengunggah pindaian atau membuat akun.
 
 Google Play, layanan Google di perangkat, atau aplikasi yang dipilih untuk berbagi dapat memproses data menurut kebijakan mereka sendiri.
 

@@ -5,4 +5,5 @@ enum class ScanMode {
     GRAY,
     BLACK_WHITE,
     FAINT,
+    WHITEBOARD,
 }

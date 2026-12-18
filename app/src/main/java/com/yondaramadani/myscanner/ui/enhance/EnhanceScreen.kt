@@ -26,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -45,8 +46,14 @@ fun EnhanceScreen(
     preview: Bitmap?,
     mode: ScanMode,
     pageCount: Int,
+    cleanup: Boolean,
+    dewarp: Boolean,
+    applyToAll: Boolean,
     busy: Boolean,
     onMode: (ScanMode) -> Unit,
+    onCleanup: (Boolean) -> Unit,
+    onDewarp: (Boolean) -> Unit,
+    onApplyToAll: (Boolean) -> Unit,
     onBack: () -> Unit,
     onRotate: () -> Unit,
     onRetake: () -> Unit,
@@ -124,13 +131,20 @@ fun EnhanceScreen(
                 ModeChip(stringResource(R.string.mode_faint), mode == ScanMode.FAINT, !busy) {
                     onMode(ScanMode.FAINT)
                 }
+                ModeChip(stringResource(R.string.mode_whiteboard), mode == ScanMode.WHITEBOARD, !busy) {
+                    onMode(ScanMode.WHITEBOARD)
+                }
             }
-            if (pageCount > 0) {
-                Text(
-                    stringResource(R.string.page_count, pageCount),
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ToggleRow(stringResource(R.string.cleanup_toggle), cleanup, !busy, onCleanup)
+                ToggleRow(stringResource(R.string.dewarp_toggle), dewarp, !busy, onDewarp)
+                if (pageCount > 0) {
+                    ToggleRow(stringResource(R.string.apply_to_all), applyToAll, !busy, onApplyToAll)
+                    Text(
+                        stringResource(R.string.page_count, pageCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
             Row(
                 Modifier
@@ -186,4 +200,16 @@ private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick
         enabled = enabled,
         label = { Text(label) },
     )
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = checked, onCheckedChange = onChecked, enabled = enabled)
+    }
 }
